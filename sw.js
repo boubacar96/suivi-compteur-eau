@@ -1,5 +1,5 @@
 // Service worker: makes the app open without a connection.
-const V = 'compteur-v1';
+const V = 'compteur-v2';
 const FONTS = 'compteur-fonts';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
