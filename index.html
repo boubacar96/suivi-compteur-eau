@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="fr"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Suivi compteur d'eau</title>
+<meta name="description" content="Relevés du compteur d'eau tous les deux jours : consommation par jour et par semaine, photos du cadran, vérification de la facture. Fonctionne sans connexion.">
+<meta name="theme-color" content="#0b4a85">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Compteur">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday tool on a phone: calm, exact
+   IDEA the water meter itself: black m³ wheels, red litre wheels, the leak star; plus a paper log
+   PICTURE the meter face with the latest index at the top of the reading screen
+   COLOUR white ground, deep water blue bars, meter red for litres and anomalies
+   TYPE Barlow Condensed for titles and digits, Barlow for text
+   LAYOUT app bar, one view at a time, bottom tab bar; two columns on wide screens */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#07131e);--ink:light-dark(#0d1b2a,#e6eff7);--mut:light-dark(#4b5e71,#9bb0c3);--line:light-dark(#d8e2eb,#1d3346);--panel:light-dark(#f1f6fa,#0d2133);--blue:light-dark(#0a5ea8,#4aa3f0);--band:light-dark(#0b4a85,#0a2a46);--red:#d7263d;--ok:light-dark(#11795a,#47c79a);--nav:72px}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(var(--nav) + env(safe-area-inset-bottom))}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0;text-wrap:balance}
+h2{font-size:26px;margin-bottom:10px}
+h3{font-size:19px;margin-bottom:6px}
+p{margin:0 0 10px}
+.bar{position:sticky;top:0;z-index:5;background:var(--band);color:#fff;padding:calc(10px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left));display:flex;align-items:center;gap:12px}
+.bar h1{font-size:24px;flex:1}
+.bar button{background:#ffd166;color:#14202b;border-color:#ffd166;min-height:36px;padding:4px 14px}
+.pad{padding:18px max(16px,env(safe-area-inset-left)) 18px max(16px,env(safe-area-inset-right));max-width:1100px;margin:0 auto}
+.view{display:none}
+.view.on{display:block}
+.blue{background:var(--band);color:#fff}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:start}
+@media(min-width:860px){.grid2{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:40px}}
+.face{background:radial-gradient(circle at 35% 25%,#fff,#e4ebf1 70%);color:#14202b;border-radius:24px;padding:18px;box-shadow:inset 0 0 0 8px #c9d4de,inset 0 0 0 10px #8fa1b2,0 14px 0 -6px rgba(0,0,0,.25)}
+.brand{display:flex;justify-content:space-between;gap:8px;font-size:14px;color:#4b5e71;margin:2px 4px 12px}
+.odo{display:flex;gap:3px;justify-content:center;font:700 clamp(34px,11vw,64px)/1 "Barlow Condensed",sans-serif}
+.w{background:linear-gradient(#000,#2a2f35 45%,#000);color:#fff;min-width:.62em;text-align:center;padding:.1em .05em;border-radius:4px;box-shadow:inset 0 3px 3px rgba(255,255,255,.18)}
+.w.r{background:linear-gradient(#8d0f1f,#d7263d 45%,#8d0f1f)}
+.sep{width:5px}
+.units{display:flex;gap:6px;font-size:13px;color:#4b5e71;margin-top:8px}
+.units span:first-child{flex:5;text-align:center}.units span:last-child{flex:3;text-align:center;color:#b3162b}
+.dial{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;font-size:15px;color:#33475b}
+.star{width:42px;height:42px;flex:none}
+.spin .star g{animation:sp 2.4s linear infinite;transform-origin:23px 23px}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spin .star g{animation:none}}
+form{display:grid;gap:12px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+label{display:grid;gap:4px;font-size:15px;font-weight:500}
+input,textarea{font:16px Barlow,sans-serif;min-height:46px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+textarea{min-height:90px}
+.blue input{border-color:transparent}
+#findex{font:700 30px "Barlow Condensed",sans-serif;letter-spacing:.06em}
+input:focus-visible,button:focus-visible,a:focus-visible,textarea:focus-visible{outline:3px solid #ffd166;outline-offset:2px}
+.hint{font-size:14px;opacity:.85;font-weight:400}
+button{font:600 16px Barlow,sans-serif;min-height:46px;padding:8px 18px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+button.main{background:#ffd166;color:#14202b;border-color:#ffd166}
+.blue button:not(.main){background:transparent;color:#fff;border-color:rgba(255,255,255,.55)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.live{min-height:24px}
+.err{color:#ffd0d6;font-weight:600}
+.thumb{width:56px;height:56px;border-radius:8px;object-fit:cover;border:2px solid rgba(255,255,255,.6)}
+.figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px}
+@media(min-width:700px){.figs{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.fg{border-top:2px solid var(--ink);padding-top:6px}
+.fg b{display:block;font:700 clamp(24px,7vw,32px)/1.1 "Barlow Condensed",sans-serif;white-space:nowrap}
+.fg span{font-size:14px;color:var(--mut)}
+.fg.warn b{color:var(--red)}
+.note{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:15px}
+.note[hidden]{display:none}
+.fig{position:relative;height:300px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:13px Barlow,sans-serif;fill:var(--mut);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+svg .v{fill:var(--ink);font-weight:600}
+.wk{display:grid;grid-template-columns:7.5em minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.wk .b{height:14px;background:var(--blue);border-radius:0 3px 3px 0}
+.wk .b.p{background:repeating-linear-gradient(135deg,var(--blue) 0 6px,color-mix(in srgb,var(--blue) 45%,transparent) 6px 10px)}
+.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.wk small{grid-column:2/4;color:var(--mut);font-size:13px;margin-top:-4px}
+.log{list-style:none;margin:0;padding:0}
+.log li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.log .d{font-weight:600}
+.log .i{font:700 20px "Barlow Condensed",sans-serif;text-align:right;white-space:nowrap}
+.log .c{color:var(--mut);font-size:15px}
+.log .c b{color:var(--ink)}
+.log li.hi .c b{color:var(--red)}
+.log .act{grid-column:1/3;display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.log .act button{min-height:38px;padding:4px 12px;font-size:14px}
+.log .act .del{color:var(--red)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+td{padding:7px 0;border-bottom:1px solid var(--line)}
+.verdict{border-left:4px solid var(--blue);padding:6px 0 6px 14px;font-size:16px;margin-bottom:14px}
+.verdict.bad{border-color:var(--red)}
+.verdict.good{border-color:var(--ok)}
+.verdict b.big{display:block;font:700 28px/1.1 "Barlow Condensed",sans-serif;margin-bottom:6px}
+ol{margin:0 0 6px;padding-left:20px}
+section+section{margin-top:28px}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav a{display:grid;justify-items:center;align-content:center;gap:2px;height:var(--nav);color:var(--mut);text-decoration:none;font-size:13px;font-weight:600}
+nav a svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+nav a.on{color:var(--blue)}
+dialog{border:0;border-radius:14px;padding:0;max-width:min(94vw,700px);background:var(--bg);color:var(--ink)}
+dialog img{display:block;max-width:100%;max-height:75vh}
+dialog p{padding:10px 14px;margin:0;display:flex;justify-content:space-between;align-items:center;gap:10px}
+dialog::backdrop{background:rgba(0,0,0,.7)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--nav) + 14px + env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:9;font-size:15px;max-width:90vw;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.on{opacity:1}
+</style>
+</head><body>
+<header class="bar"><h1>Mon compteur d'eau</h1><button type="button" id="inst" hidden>Installer</button></header>
+
+<main>
+<div class="view on" id="v-releve">
+  <div class="blue"><div class="pad grid2">
+    <div class="face" id="face">
+      <div class="brand"><span>Dernier index</span><span id="lastdate"></span></div>
+      <div class="odo" id="odo"></div>
+      <div class="units"><span>m³ (chiffres noirs)</span><span>litres (rouges)</span></div>
+      <div class="dial"><span id="flow"></span>
+        <svg class="star" viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="21" fill="#fff" stroke="#8fa1b2" stroke-width="2"/><g><path d="M23 5l4 14 14 4-14 4-4 14-4-14-14-4 14-4z" fill="#d7263d"/><circle cx="23" cy="23" r="3" fill="#14202b"/></g></svg>
+      </div>
+    </div>
+    <form id="f" autocomplete="off">
+      <h2 id="ftitle" style="margin:0">Nouveau relevé</h2>
+      <input type="hidden" id="fid">
+      <label for="findex">Index du compteur (m³) <span class="hint">chiffres noirs, virgule, puis les 3 rouges</span></label>
+      <input id="findex" inputmode="decimal" placeholder="1495,860" required>
+      <div class="two">
+        <label for="fdate">Date<input type="date" id="fdate" required></label>
+        <label for="ftime">Heure<input type="time" id="ftime" required></label>
+      </div>
+      <label for="fnote">Note <span class="hint">facultatif : invités, lessive, test de fuite…</span><input id="fnote" maxlength="120"></label>
+      <div class="row">
+        <button type="button" id="fphotob"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span id="fphotol">Photo du cadran</span></button>
+        <img class="thumb" id="fthumb" alt="Aperçu de la photo" hidden>
+        <input type="file" id="fphoto" accept="image/*" capture="environment" hidden>
+      </div>
+      <div class="live" id="live" aria-live="polite"></div>
+      <div class="row"><button class="main" type="submit" id="fsave">Enregistrer le relevé</button><button type="button" id="fcancel" hidden>Annuler</button></div>
+    </form>
+  </div></div>
+  <div class="pad">
+    <div class="note" id="iosnote" hidden>Pour installer l'application sur iPhone : touchez <b>Partager</b> puis <b>Sur l'écran d'accueil</b>. <button type="button" id="iosx" style="min-height:34px;padding:2px 10px;margin-left:6px">OK</button></div>
+    <div class="figs" id="figs" style="margin-top:6px"></div>
+  </div>
+</div>
+
+<div class="view" id="v-historique"><div class="pad">
+  <section>
+    <h2>Litres par jour entre deux relevés</h2>
+    <p style="color:var(--mut);font-size:15px">En rouge : plus de 1,5 fois votre consommation habituelle (médiane en pointillés).</p>
+    <div class="fig"><svg id="svg" role="img" aria-label="Consommation en litres par jour"></svg></div>
+  </section>
+  <div class="grid2" style="margin-top:28px">
+    <section style="margin:0"><h2>Par semaine</h2><p style="color:var(--mut);font-size:15px;margin-bottom:2px">Du lundi au dimanche.</p><div id="weeks"></div></section>
+    <section style="margin:0"><h2>Carnet de relevés</h2><ul class="log" id="rows"></ul></section>
+  </div>
+</div></div>
+
+<div class="view" id="v-facture"><div class="pad grid2">
+  <form id="b">
+    <h2 style="margin:0">Ma facture</h2>
+    <p style="color:var(--mut);margin:0">Recopiez les index imprimés sur la facture contestée.</p>
+    <div class="two">
+      <label for="bold">Ancien index<input id="bold" inputmode="decimal"></label>
+      <label for="bnew">Nouvel index<input id="bnew" inputmode="decimal"></label>
+      <label for="bfrom">Relevé du<input type="date" id="bfrom"></label>
+      <label for="bto">au<input type="date" id="bto"></label>
+      <label for="bppl">Personnes au foyer<input id="bppl" inputmode="numeric"></label>
+    </div>
+    <div><button type="submit" class="main">Comparer avec mes relevés</button></div>
+  </form>
+  <div id="bout" aria-live="polite"></div>
+</div></div>
+
+<div class="view" id="v-plus"><div class="pad">
+  <section>
+    <h2>Rappel tous les deux jours</h2>
+    <p>Ajoute un événement répété dans l'agenda du téléphone, avec une alerte.</p>
+    <div class="row"><label for="rtime" style="display:flex;align-items:center;gap:10px">Heure du rappel<input type="time" id="rtime" value="07:30" style="width:auto"></label><button type="button" id="rem" class="main">Ajouter à l'agenda</button></div>
+  </section>
+  <section>
+    <h2>Sauvegarder et partager</h2>
+    <p>Vos relevés restent sur ce téléphone. Exportez-les régulièrement, ou envoyez-les à l'agence.</p>
+    <div class="row"><button type="button" id="share">Partager le CSV</button><button type="button" id="csvdl">Télécharger le CSV</button><button type="button" id="jsondl">Sauvegarde complète</button></div>
+  </section>
+  <section>
+    <h2>Restaurer ou importer</h2>
+    <p>Choisissez une sauvegarde (.json) ou un CSV, ou collez le CSV copié depuis la page de suivi.</p>
+    <div class="row"><button type="button" id="impb">Choisir un fichier</button><input type="file" id="imp" accept=".json,.csv,text/csv,application/json" hidden></div>
+    <label for="paste" style="margin-top:12px">CSV collé<textarea id="paste" placeholder="date;heure;index_m3;…"></textarea></label>
+    <div class="row" style="margin-top:8px"><button type="button" id="pasteb">Importer le texte</button></div>
+  </section>
+  <section>
+    <h2>Faire des relevés qui comptent</h2>
+    <h3>Lire le compteur</h3><ol><li>Les chiffres noirs donnent les m³, les rouges les litres.</li><li>Relevez tous les deux jours, à la même heure.</li><li>Prenez le cadran en photo : c'est votre preuve.</li></ol>
+    <h3>Tester une fuite</h3><ol><li>Le soir, fermez tous les robinets et notez l'index (note « test de fuite »).</li><li>Au réveil, avant toute utilisation, relevez à nouveau.</li><li>Si l'index a bougé ou si la petite étoile tourne, il y a une fuite après le compteur.</li></ol>
+    <h3>Contester la facture</h3><ol><li>Comparez l'index facturé à celui de votre compteur à la même date (onglet Facture).</li><li>S'il est supérieur, la facture repose sur une estimation.</li><li>Présentez relevés et photos à votre agence pour demander un relevé réel et une rectification.</li></ol>
+  </section>
+  <section><button type="button" id="wipe" style="color:var(--red)">Tout effacer</button></section>
+</div></div>
+</main>
+
+<nav aria-label="Navigation">
+  <a href="#releve" data-v="releve"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 12l4-3"/></svg>Relevé</a>
+  <a href="#historique" data-v="historique"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Historique</a>
+  <a href="#facture" data-v="facture"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/></svg>Facture</a>
+  <a href="#plus" data-v="plus"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>Plus</a>
+</nav>
+<dialog id="dlg"><img id="dimg" alt="Photo du compteur"><p><span id="dcap"></span><button type="button" id="dclose">Fermer</button></p></dialog>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const K='suivi-compteur-eau',DAY=864e5;
+const pad=n=>String(n).padStart(2,'0');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf=(n,d=0)=>Number(n).toLocaleString('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const num=v=>{const s=String(v??'').trim();return s===''?NaN:Number(s.replace(/[\s  ]/g,'').replace(',','.'))};
+const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const toD=(s,t)=>{const[y,m,d]=s.split('-').map(Number);const[h,mi]=(t||'08:00').split(':').map(Number);return new Date(y,m-1,d,h||0,mi||0)};
+const fd=(d,o)=>d.toLocaleDateString('fr-FR',o||{weekday:'short',day:'numeric',month:'short'});
+const monday=d=>{const x=new Date(d);x.setHours(0,0,0,0);x.setDate(x.getDate()-(x.getDay()+6)%7);return x};
+let tt;const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),2600)};
+
+let S={readings:[],bill:{}};
+try{const l=JSON.parse(localStorage.getItem(K)||'null');if(l&&Array.isArray(l.readings))S=l}catch(e){}
+if(S.demo){S={readings:[],bill:{}}}
+S.bill=S.bill||{};
+const persist=()=>{S.savedAt=Date.now();try{localStorage.setItem(K,JSON.stringify(S))}catch(e){toast('Mémoire du téléphone pleine : exportez vos relevés.')}};
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+
+/* photos in IndexedDB */
+const idb=(()=>{let p;const open=()=>p||(p=new Promise((res,rej)=>{const r=indexedDB.open('compteur-photos',1);r.onupgradeneeded=()=>r.result.createObjectStore('p');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
+  const tx=async(mode,fn)=>{const db=await open();return new Promise((res,rej)=>{const t=db.transaction('p',mode);const q=fn(t.objectStore('p'));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)})};
+  return{get:k=>tx('readonly',s=>s.get(k)),put:(k,v)=>tx('readwrite',s=>s.put(v,k)),del:k=>tx('readwrite',s=>s.delete(k)),clear:()=>tx('readwrite',s=>s.clear())}})();
+async function shrink(file){const img=await createImageBitmap(file);const sc=Math.min(1,1200/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return new Promise(r=>c.toBlob(r,'image/jpeg',.75))}
+
+function calc(){
+  const r=[...S.readings].sort((a,b)=>toD(a.date,a.time)-toD(b.date,b.time));
+  const iv=[];
+  for(let i=1;i<r.length;i++){const a=toD(r[i-1].date,r[i-1].time),b=toD(r[i].date,r[i].time),days=(b-a)/DAY,m3=r[i].index-r[i-1].index;iv.push({a,b,days,m3,lpd:days>0?m3*1000/days:0,to:r[i],bad:m3<0||days<=0})}
+  const ok=iv.filter(x=>!x.bad),s=ok.map(x=>x.lpd).sort((x,y)=>x-y);
+  const med=s.length?(s.length%2?s[(s.length-1)/2]:(s[s.length/2-1]+s[s.length/2])/2):0;
+  ok.forEach(x=>{x.hi=ok.length>=3&&med>0&&x.lpd>med*1.5});
+  const W=new Map();
+  for(const x of ok){const rate=x.m3/(x.b-x.a);let ws=monday(x.a);while(ws<x.b){const we=new Date(ws);we.setDate(we.getDate()+7);const ov=Math.min(x.b,we)-Math.max(x.a,ws);if(ov>0){const k=ymd(ws);const w=W.get(k)||{ws:new Date(ws),m3:0,ms:0};w.m3+=rate*ov;w.ms+=ov;W.set(k,w)}ws=we}}
+  const tot=ok.reduce((t,x)=>t+x.m3,0),days=ok.reduce((t,x)=>t+x.days,0);
+  return{r,iv,ok,med,weeks:[...W.values()].sort((a,b)=>a.ws-b.ws),avg:days?tot*1000/days:0,days};
+}
+function indexAt(r,d){for(let i=1;i<r.length;i++){const a=toD(r[i-1].date,r[i-1].time),b=toD(r[i].date,r[i].time);if(d>=a&&d<=b)return r[i-1].index+(r[i].index-r[i-1].index)*(d-a)/(b-a)}return null}
+function billInfo(C){
+  const b=S.bill,o=num(b.old),n=num(b.new);
+  if(isNaN(o)||isNaN(n)||!b.from||!b.to)return null;
+  const days=(toD(b.to)-toD(b.from))/DAY;if(days<=0||n<o)return{err:'Vérifiez les index et les dates de la facture.'};
+  const m3=n-o,lpd=m3*1000/days,ratio=C.avg?lpd/C.avg:0;
+  const later=C.r.find(x=>toD(x.date,x.time)>=toD(b.to,'00:00'));
+  return{m3,days,lpd,ratio,est:later&&n>later.index?{r:later,gap:n-later.index}:null};
+}
+
+function render(){
+  const C=calc(),r=C.r,last=r[r.length-1],B=billInfo(C);
+  const idx=last?last.index:0,ip=Math.floor(idx+1e-9),dec=Math.round((idx-ip)*1000);
+  const ints=String(dec===1000?ip+1:ip).padStart(5,'0'),decs=String(dec===1000?0:dec).padStart(3,'0');
+  $('#odo').innerHTML=[...ints].map(c=>`<span class="w">${c}</span>`).join('')+'<span class="sep"></span>'+[...decs].map(c=>`<span class="w r">${c}</span>`).join('');
+  $('#lastdate').textContent=last?fd(toD(last.date,last.time),{weekday:'short',day:'numeric',month:'short'})+' à '+last.time.replace(':','h'):'aucun relevé';
+  const li=C.iv[C.iv.length-1];
+  $('#face').classList.toggle('spin',!!(li&&!li.bad&&li.lpd>0));
+  $('#flow').textContent=li&&!li.bad?`Depuis le relevé précédent : ${nf(li.m3*1000)} L en ${nf(li.days,1)} j`:last?'Ajoutez un deuxième relevé pour mesurer la consommation.':'Saisissez l\'index affiché sur votre compteur.';
+  const today=new Date();today.setHours(0,0,0,0);
+  let nextTxt='Aujourd\'hui',nextSub='premier relevé',late=false;
+  if(last){const nx=toD(last.date);nx.setDate(nx.getDate()+2);const dd=Math.round((nx-today)/DAY);nextTxt=dd===0?'Aujourd\'hui':fd(nx);nextSub=dd>0?`dans ${dd} jour${dd>1?'s':''}`:dd===0?'c\'est le jour':`en retard de ${-dd} j`;late=dd<0}
+  const cw=C.weeks.find(w=>+w.ws===+monday(today)),pw=C.weeks.filter(w=>w.ms>=7*DAY-6e4).pop();
+  const figs=[
+    {b:nextTxt,s:'prochain relevé, '+nextSub,w:late},
+    {b:C.avg?nf(C.avg)+' L':'—',s:C.avg?`par jour en moyenne (${nf(C.days)} j)`:'moyenne par jour'},
+    {b:cw?nf(cw.m3,2)+' m³':'—',s:'semaine en cours'},
+    {b:pw?nf(pw.m3,2)+' m³':'—',s:pw?'semaine du '+fd(pw.ws,{day:'numeric',month:'short'}):'dernière semaine complète'}
+  ];
+  if(B&&!B.err&&C.avg)figs.push({b:'×'+nf(B.ratio,1),s:'facture / vos relevés',w:B.ratio>1.3||B.est});
+  $('#figs').innerHTML=figs.map(f=>`<div class="fg${f.w?' warn':''}"><b>${esc(f.b)}</b><span>${esc(f.s)}</span></div>`).join('');
+  const mx=Math.max(...C.weeks.map(w=>w.m3),0.001);
+  $('#weeks').innerHTML=C.weeks.length?C.weeks.slice().reverse().map(w=>{const part=w.ms<7*DAY-6e4,d=w.ms/DAY;return`<div class="wk"><span>Sem. du ${esc(fd(w.ws,{day:'numeric',month:'short'}))}</span><div class="b${part?' p':''}" style="width:${(w.m3/mx*100).toFixed(1)}%"></div><span class="n"><b>${nf(w.m3,2)} m³</b></span><small>${part?`partielle : ${nf(d,1)} j · `:''}${nf(w.m3*1000/d)} L/jour</small></div>`}).join(''):'<p style="color:var(--mut)">Les semaines apparaîtront après deux relevés.</p>';
+  const ivBy=new Map(C.iv.map(x=>[x.to.id,x]));
+  $('#rows').innerHTML=r.length?r.slice().reverse().map(x=>{const v=ivBy.get(x.id);const c=v?(v.bad?'<b style="color:var(--red)">index en baisse ?</b>':`+${nf(v.m3*1000)} L · <b>${nf(v.lpd)} L/jour</b>`):'point de départ';const id=esc(x.id);return`<li class="${v&&v.hi?'hi':''}"><span class="d">${esc(fd(toD(x.date,x.time)))} ${esc(x.time.replace(':','h'))}</span><span class="i">${nf(x.index,3)}</span><span class="c">${c}${x.note?' · '+esc(x.note):''}</span><span></span><div class="act">${x.photo?`<button type="button" data-p="${id}">Photo</button>`:''}<button type="button" data-e="${id}">Modifier</button><button type="button" class="del" data-d="${id}">Supprimer</button></div></li>`}).join(''):'<li style="display:block;color:var(--mut)">Aucun relevé pour l\'instant.</li>';
+  const b=S.bill;$('#bold').value=b.old??'';$('#bnew').value=b.new??'';$('#bfrom').value=b.from||'';$('#bto').value=b.to||'';$('#bppl').value=b.ppl??'';
+  let h='';
+  if(!B)h='<p style="color:var(--mut)">Renseignez les deux index et les dates de la facture pour la comparer à vos relevés.</p>';
+  else if(B.err)h=`<p class="verdict bad">${esc(B.err)}</p>`;
+  else{
+    const ppl=num(b.ppl);
+    if(B.est)h+=`<div class="verdict bad"><b class="big">Index facturé supérieur à votre compteur</b>La facture annonce ${nf(num(b.new),3)} m³ au ${esc(fd(toD(b.to),{day:'numeric',month:'long'}))}, mais votre compteur affichait ${nf(B.est.r.index,3)} m³ le ${esc(fd(toD(B.est.r.date),{day:'numeric',month:'long'}))}. Au moins <b>${nf(B.est.gap,2)} m³</b> facturés en trop : la facture repose sur un index estimé ou mal relevé.</div>`;
+    else if(C.avg&&B.ratio>1.3)h+=`<div class="verdict bad"><b class="big">Facture ${nf(B.ratio,1)} fois plus élevée que vos relevés</b>Faites un test de fuite de nuit et demandez un relevé contradictoire.</div>`;
+    else if(C.avg)h+=`<div class="verdict good"><b class="big">Facture cohérente avec vos relevés</b>Écart avec votre consommation mesurée : ${nf(Math.abs(B.ratio-1)*100)} %.</div>`;
+    else h+='<p style="color:var(--mut)">Ajoutez au moins deux relevés pour comparer.</p>';
+    const at=indexAt(r,toD(b.to));
+    h+=`<table><tbody><tr><td>Consommation facturée</td><td class="n"><b>${nf(B.m3,2)} m³</b> en ${nf(B.days)} j</td></tr><tr><td>Soit, par jour</td><td class="n">${nf(B.lpd)} L</td></tr><tr><td>Vos relevés, par jour</td><td class="n">${C.avg?nf(C.avg)+' L':'—'}</td></tr>${at!=null?`<tr><td>Votre compteur au ${esc(fd(toD(b.to),{day:'numeric',month:'short'}))}</td><td class="n">≈ ${nf(at,3)} m³</td></tr>`:''}${ppl>0&&C.avg?`<tr><td>Par personne et par jour</td><td class="n">${nf(C.avg/ppl)} L mesurés<br>${nf(B.lpd/ppl)} L facturés</td></tr>`:''}</tbody></table>${ppl>0?'<p style="color:var(--mut);font-size:14px;margin-top:8px">Repère OMS : environ 50 à 100 litres par personne et par jour pour les besoins essentiels.</p>':''}`;
+  }
+  $('#bout').innerHTML=h;
+  draw();
+}
+
+const svg=$('#svg');
+function draw(){
+  const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
+  const C=calc(),d=C.ok;
+  if(!d.length){svg.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle">Ajoutez au moins deux relevés.</text>`;return}
+  const m={l:44,r:6,t:26,b:26},mx=Math.max(...d.map(x=>x.lpd),C.med*1.6,50);
+  const e=10**Math.floor(Math.log10(mx/4)),st=[1,2,2.5,5,10].map(k=>k*e).find(s=>mx/s<=5)||10*e;
+  const top=Math.ceil(mx/st)*st,t0=+d[0].a,t1=+d[d.length-1].b;
+  const X=t=>m.l+(W-m.l-m.r)*(t-t0)/(t1-t0||1),Y=v=>m.t+(H-m.t-m.b)*(1-v/top);
+  let g=`<text x="${m.l-6}" y="14" text-anchor="end">L/jour</text>`;
+  for(let v=0;v<=top+1e-9;v+=st)g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${m.l-6}" y="${Y(v)+4}" text-anchor="end">${nf(v)}</text>`;
+  const step=Math.ceil(d.length/Math.max(2,Math.floor((W-m.l)/72)));
+  d.forEach((x,i)=>{const a=X(+x.a)+1.5,w=Math.max(X(+x.b)-1.5-a,2);
+    g+=`<rect x="${a}" y="${Y(x.lpd)}" width="${w}" height="${Y(0)-Y(x.lpd)}" fill="${x.hi?'var(--red)':'var(--blue)'}" rx="2"/>`;
+    if(w>=30||x.hi)g+=`<text class="v" x="${a+w/2}" y="${Y(x.lpd)-5}" text-anchor="middle">${nf(x.lpd)}</text>`;
+    if(i%step===0){const end=a+56>W-m.r;g+=`<text x="${end?W-m.r:a}" y="${H-6}"${end?' text-anchor="end"':''}>${esc(fd(x.a,{day:'numeric',month:'short'}))}</text>`}});
+  if(C.med)g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(C.med)}" y2="${Y(C.med)}" stroke="var(--ink)" stroke-dasharray="5 4"/><line x1="${W-m.r-140}" x2="${W-m.r-118}" y1="10" y2="10" stroke="var(--ink)" stroke-dasharray="5 4"/><text x="${W-m.r}" y="14" text-anchor="end">médiane ${nf(C.med)} L/j</text>`;
+  svg.innerHTML=g;
+}
+const ro=new ResizeObserver(draw);ro.observe(svg);
+
+/* navigation */
+function route(){const v=(location.hash||'#releve').slice(1);const ok=['releve','historique','facture','plus'].includes(v)?v:'releve';document.querySelectorAll('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+ok));document.querySelectorAll('nav a').forEach(a=>{a.classList.toggle('on',a.dataset.v===ok);a.setAttribute('aria-current',a.dataset.v===ok?'page':'false')});window.scrollTo(0,0);draw()}
+addEventListener('hashchange',route);
+
+/* reading form */
+let photo=null;
+function setNow(){const n=new Date();$('#fdate').value=ymd(n);$('#ftime').value=`${pad(n.getHours())}:${pad(n.getMinutes())}`}
+function prevOf(date,time,skip){const t=toD(date,time);return S.readings.filter(x=>x.id!==skip&&toD(x.date,x.time)<t).sort((a,b)=>toD(b.date,b.time)-toD(a.date,a.time))[0]}
+function preview(){
+  const v=num($('#findex').value),el=$('#live');el.className='live';
+  if(isNaN(v)||!$('#fdate').value){el.textContent='';return true}
+  const p=prevOf($('#fdate').value,$('#ftime').value,$('#fid').value);
+  if(!p){el.textContent='Premier relevé : il servira de point de départ.';return true}
+  const dm=v-p.index,days=(toD($('#fdate').value,$('#ftime').value)-toD(p.date,p.time))/DAY;
+  if(dm<0){el.className='live err';el.textContent=`Index inférieur au relevé du ${fd(toD(p.date))} (${nf(p.index,3)}). Vérifiez les chiffres.`;return false}
+  el.textContent=`+${nf(dm*1000)} L en ${nf(days,1)} j, soit ${days>0?nf(dm*1000/days):'—'} L/jour`;return true;
+}
+['#findex','#fdate','#ftime'].forEach(s=>$(s).addEventListener('input',preview));
+$('#fphotob').addEventListener('click',()=>$('#fphoto').click());
+$('#fphoto').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{photo=await shrink(f);const t=$('#fthumb');t.src=URL.createObjectURL(photo);t.hidden=false;$('#fphotol').textContent='Changer la photo'}catch(err){toast('Photo illisible.')}});
+$('#f').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const v=num($('#findex').value),id=$('#fid').value;
+  if(isNaN(v)||v<0){const el=$('#live');el.className='live err';el.textContent='Saisissez un index valide, par exemple 1495,860.';return}
+  if(!preview())return;
+  const old=S.readings.find(x=>x.id===id);
+  const rec={id:id||'r'+Date.now().toString(36),date:$('#fdate').value,time:$('#ftime').value||'08:00',index:Math.round(v*1000)/1000,note:$('#fnote').value.trim(),photo:!!(old&&old.photo)};
+  if(photo){try{await idb.put(rec.id,photo);rec.photo=true}catch(err){toast('Photo non enregistrée (mémoire).')}}
+  if(old)Object.assign(old,rec);else S.readings.push(rec);
+  persist();resetForm();render();toast(id?'Relevé modifié.':'Relevé enregistré.');
+});
+function resetForm(){$('#fid').value='';$('#findex').value='';$('#fnote').value='';$('#ftitle').textContent='Nouveau relevé';$('#fsave').textContent='Enregistrer le relevé';$('#fcancel').hidden=true;photo=null;$('#fthumb').hidden=true;$('#fphotol').textContent='Photo du cadran';$('#live').textContent='';setNow()}
+$('#fcancel').addEventListener('click',resetForm);
+$('#rows').addEventListener('click',async e=>{
+  const ed=e.target.closest('[data-e]'),del=e.target.closest('[data-d]'),ph=e.target.closest('[data-p]');
+  if(ed){const x=S.readings.find(r=>r.id===ed.dataset.e);if(!x)return;location.hash='#releve';$('#fid').value=x.id;$('#findex').value=String(x.index.toFixed(3)).replace('.',',');$('#fdate').value=x.date;$('#ftime').value=x.time;$('#fnote').value=x.note||'';$('#ftitle').textContent='Modifier le relevé';$('#fsave').textContent='Enregistrer la modification';$('#fcancel').hidden=false;preview()}
+  if(del){if(del.dataset.c){const i=del.dataset.d;S.readings=S.readings.filter(r=>r.id!==i);idb.del(i).catch(()=>{});persist();render();toast('Relevé supprimé.')}else{del.dataset.c='1';del.textContent='Confirmer ?';setTimeout(()=>{if(del.isConnected){delete del.dataset.c;del.textContent='Supprimer'}},4000)}}
+  if(ph){try{const blob=await idb.get(ph.dataset.p);if(!blob){toast('Photo introuvable.');return}const x=S.readings.find(r=>r.id===ph.dataset.p);$('#dimg').src=URL.createObjectURL(blob);$('#dcap').textContent=x?`${fd(toD(x.date,x.time))} · ${nf(x.index,3)} m³`:'';$('#dlg').showModal()}catch(err){toast('Photo illisible.')}}
+});
+$('#dclose').addEventListener('click',()=>$('#dlg').close());
+$('#dlg').addEventListener('click',e=>{if(e.target.id==='dlg')$('#dlg').close()});
+
+/* bill */
+$('#b').addEventListener('submit',e=>{e.preventDefault();S.bill={old:$('#bold').value.trim(),new:$('#bnew').value.trim(),from:$('#bfrom').value,to:$('#bto').value,ppl:$('#bppl').value.trim()};persist();render();toast('Facture enregistrée.')});
+
+/* export / import */
+function csv(){const C=calc(),by=new Map(C.iv.map(x=>[x.to.id,x]));return['date;heure;index_m3;conso_litres;jours;litres_par_jour;note',...C.r.map(x=>{const v=by.get(x.id);return[x.date,x.time,String(x.index).replace('.',','),v?Math.round(v.m3*1000):'',v?String(Math.round(v.days*10)/10).replace('.',','):'',v&&!v.bad?Math.round(v.lpd):'','"'+String(x.note||'').replace(/"/g,'""')+'"'].join(';')})].join('\r\n')}
+function save(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
+const stamp=()=>ymd(new Date());
+$('#csvdl').addEventListener('click',()=>save(new Blob(['﻿'+csv()],{type:'text/csv'}),`releves-compteur-${stamp()}.csv`));
+$('#jsondl').addEventListener('click',()=>save(new Blob([JSON.stringify(S,null,1)],{type:'application/json'}),`sauvegarde-compteur-${stamp()}.json`));
+$('#share').addEventListener('click',async()=>{const f=new File(['﻿'+csv()],`releves-compteur-${stamp()}.csv`,{type:'text/csv'});try{if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f],title:'Relevés du compteur d\'eau'});else if(navigator.share)await navigator.share({title:'Relevés du compteur d\'eau',text:csv()});else{save(f,f.name)}}catch(e){if(e.name!=='AbortError')toast('Partage impossible.')}});
+function parseCSV(t){
+  const out=[];
+  for(const line of t.replace(/^﻿/,'').split(/\r?\n/)){
+    const c=line.split(';');if(!/^\d{4}-\d{2}-\d{2}$/.test((c[0]||'').trim()))continue;
+    const idx=num(c[2]);if(isNaN(idx))continue;
+    const note=c.slice(6).join(';').trim().replace(/^"|"$/g,'').replace(/""/g,'"');
+    out.push({date:c[0].trim(),time:/^\d{1,2}:\d{2}$/.test((c[1]||'').trim())?c[1].trim().padStart(5,'0'):'08:00',index:idx,note});
+  }
+  return out;
+}
+function merge(list){let n=0;for(const x of list){if(S.readings.some(r=>r.date===x.date&&r.time===x.time&&Math.abs(r.index-x.index)<1e-6))continue;S.readings.push({id:'r'+Date.now().toString(36)+n,date:x.date,time:x.time||'08:00',index:Math.round(x.index*1000)/1000,note:x.note||'',photo:false});n++}persist();render();toast(n?`${n} relevé${n>1?'s':''} importé${n>1?'s':''}.`:'Rien de nouveau à importer.')}
+$('#impb').addEventListener('click',()=>$('#imp').click());
+$('#imp').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const t=await f.text();try{if(/^\s*\{/.test(t)){const j=JSON.parse(t);if(!Array.isArray(j.readings))throw 0;merge(j.readings.filter(x=>x&&/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&isFinite(x.index)).map(x=>({date:x.date,time:x.time,index:+x.index,note:String(x.note||'')})));if(j.bill&&!S.bill.old){S.bill=j.bill;persist();render()}}else merge(parseCSV(t))}catch(err){toast('Fichier non reconnu.')}});
+$('#pasteb').addEventListener('click',()=>{const l=parseCSV($('#paste').value);if(!l.length){toast('Aucun relevé reconnu dans le texte.');return}merge(l);$('#paste').value=''});
+$('#wipe').addEventListener('click',e=>{const b=e.currentTarget;if(!b.dataset.c){b.dataset.c='1';b.textContent='Confirmer : tout effacer ?';setTimeout(()=>{delete b.dataset.c;b.textContent='Tout effacer'},4000);return}S={readings:[],bill:{}};persist();idb.clear().catch(()=>{});resetForm();render();delete b.dataset.c;b.textContent='Tout effacer';toast('Tout a été effacé.')});
+
+/* calendar reminder */
+$('#rem').addEventListener('click',()=>{
+  const[h,mi]=($('#rtime').value||'07:30').split(':');const d=new Date();d.setDate(d.getDate()+1);
+  const dt=`${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}T${pad(+h)}${pad(+mi)}00`,now=new Date(),z=`${now.getUTCFullYear()}${pad(now.getUTCMonth()+1)}${pad(now.getUTCDate())}T${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}00Z`;
+  const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//suivi-compteur-eau//FR','BEGIN:VEVENT',`UID:releve-${Date.now()}@suivi-compteur-eau`,`DTSTAMP:${z}`,`DTSTART:${dt}`,'DURATION:PT10M','RRULE:FREQ=DAILY;INTERVAL=2','SUMMARY:Relever le compteur d\'eau','DESCRIPTION:Noter l\'index (chiffres noirs et rouges) et prendre une photo.','BEGIN:VALARM','TRIGGER:PT0M','ACTION:DISPLAY','DESCRIPTION:Relever le compteur d\'eau','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
+  save(new Blob([ics],{type:'text/calendar'}),'rappel-compteur.ics');toast('Ouvrez le fichier pour l\'ajouter à l\'agenda.');
+});
+
+/* install */
+let deferred=null;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;$('#inst').hidden=false});
+$('#inst').addEventListener('click',async()=>{if(!deferred)return;deferred.prompt();try{await deferred.userChoice}catch(e){}deferred=null;$('#inst').hidden=true});
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
+try{if(ios&&!standalone&&!localStorage.getItem(K+'-ios'))$('#iosnote').hidden=false}catch(e){}
+$('#iosx').addEventListener('click',()=>{$('#iosnote').hidden=true;try{localStorage.setItem(K+'-ios','1')}catch(e){}});
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+setNow();render();route();
+}
+</script>
+</body></html>
